@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>魚市場直播・語音報價字幕</title>
+<style>
+:root{--bg:#14171c;--panel:#1c2027;--line:#2d333d;--text:#e9ecef;--muted:#98a2ad;--accent:#ffcc00;--ok:#35c46b;--bad:#ff5a5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft JhengHei","Noto Sans TC","PingFang TC",sans-serif;font-size:15px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);background:#0f1216;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0 8px 0 0;font-weight:800}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);min-width:180px}
+.dot{width:12px;height:12px;border-radius:50%;background:#555;flex:none}
+.dot.on{background:var(--bad);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,90,90,.6)}70%{box-shadow:0 0 0 10px rgba(255,90,90,0)}100%{box-shadow:0 0 0 0 rgba(255,90,90,0)}}
+.spacer{flex:1}
+button{font:inherit;border:1px solid var(--line);background:#262b34;color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+button:hover{background:#30363f}
+button.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:800}
+button.primary.on{background:var(--bad);border-color:var(--bad);color:#fff}
+button.sm{padding:4px 9px;font-size:13px}
+button.on{background:#5a1d1d;border-color:#8a2b2b;color:#ffd0d0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:16px 18px;align-items:start}
+@media (max-width:980px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:700;display:flex;align-items:center;gap:8px}
+h2 .spacer{flex:1}
+.warn{background:#3a2a10;border:1px solid #6b4a12;color:#ffd98a;padding:10px 14px;border-radius:10px;margin:12px 18px 0}
+.warn:empty{display:none}
+#live{font-size:22px;font-weight:700;min-height:34px;line-height:1.4}
+#live .interim{color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row input{flex:1 1 260px;width:auto}
+td input{min-width:56px}
+@media (max-width:600px){td.acts button[data-a=up]{display:none}}
+input,select,textarea{font:inherit;background:#12151a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{resize:vertical;min-height:70px;font-size:13px}
+input:focus,select:focus,textarea:focus{outline:2px solid #5b6b80;border-color:transparent}
+#log{max-height:230px;overflow:auto;font-size:14px;margin-top:10px;border-top:1px solid var(--line)}
+#log div{padding:6px 0;border-bottom:1px dashed #2a2f37}
+#log time{color:var(--muted);font-size:12px;margin-right:8px}
+.chip{display:inline-block;background:#1f3a29;color:#9df0bd;border-radius:6px;padding:1px 7px;margin-left:6px;font-size:13px}
+.chip.cmd{background:#2b2f4a;color:#c3c9ff}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--muted);text-align:left;font-weight:600;padding:4px 4px}
+td{padding:4px}
+td input{padding:6px 8px}
+td.acts{white-space:nowrap;text-align:right}
+td.acts button{margin-left:4px}
+.empty{color:var(--muted);padding:14px 4px;text-align:center}
+.pv-wrap{display:flex;justify-content:center}
+#preview{width:100%;max-width:340px;aspect-ratio:9/16;border:1px solid var(--line);border-radius:10px;background:#000;display:block}
+label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label.c{display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0 0;cursor:pointer}
+label.c input{width:auto}
+.swatches{display:flex;gap:6px;align-items:center}
+.swatches button{width:30px;height:30px;padding:0;border-radius:6px}
+.swatches input[type=color]{width:44px;height:32px;padding:2px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+kbd{background:#2a2f38;border-radius:4px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐟 語音報價字幕</h1>
+  <button id="btnMic" class="primary">🎤 開始收音</button>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">尚未開始</span></div>
+  <div class="spacer"></div>
+  <button id="btnPopup">🖥️ 開啟直播畫面視窗</button>
+</header>
+<div id="warn" class="warn"></div>
+
+<main>
+  <div>
+    <section>
+      <h2>即時語音 <span class="spacer"></span><span class="hint" style="margin:0">講完一句停半秒，就會更新看板</span></h2>
+      <div id="live"><span class="interim">（開始收音後，你說的話會出現在這裡）</span></div>
+      <div class="row" style="margin-top:12px">
+        <input id="manual" placeholder="也可以直接打字，例如：蝦子一斤580　石斑一箱1000（按 Enter 送出）">
+        <button id="btnManual">加入報價</button>
+        <button id="btnSay" title="把這段文字當成字幕顯示在直播畫面">顯示為字幕</button>
+      </div>
+      <div id="log"></div>
+    </section>
+
+    <section>
+      <h2>價格看板 <span class="spacer"></span>
+        <button id="btnUndo" class="sm" title="復原上一步">↶ 復原</button>
+        <button id="btnClear" class="sm">清空看板</button>
+      </h2>
+      <table id="items">
+        <thead><tr><th style="width:38%">品項</th><th style="width:18%">單位</th><th style="width:18%">價格</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="hint">
+        語音指令：「<b>石斑賣完了</b>」標示售完、「<b>石斑補貨</b>」恢復、「<b>刪除石斑</b>」移除、「<b>清空看板</b>」全部清除。<br>
+        辨識錯字可以直接點上面的格子修改；同一個品項再報一次價會自動更新。
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>直播畫面預覽</h2>
+      <div class="pv-wrap"><iframe id="preview" title="直播畫面預覽"></iframe></div>
+      <div class="hint">按上方「開啟直播畫面視窗」，再用 TikTok LIVE Studio / OBS 的「視窗擷取」抓那個視窗，加上綠幕去背（色度鍵）即可疊在鏡頭畫面上。</div>
+    </section>
+
+    <section>
+      <h2>設定</h2>
+      <label class="f">辨識語言</label>
+      <select id="s_lang">
+        <option value="zh-TW">國語（台灣）</option>
+        <option value="cmn-Hans-CN">普通話（中國大陸）</option>
+        <option value="yue-Hant-HK">粵語（香港）</option>
+      </select>
+
+      <label class="f">看板標題</label>
+      <input id="s_title">
+      <label class="f">置頂公告（可留空）</label>
+      <input id="s_notice" placeholder="例如：滿千免運｜留言 +1 下單">
+
+      <label class="f">背景（綠幕方便去背）</label>
+      <div class="swatches">
+        <button data-bg="#00ff00" style="background:#00ff00" title="綠幕"></button>
+        <button data-bg="#0000ff" style="background:#0000ff" title="藍幕"></button>
+        <button data-bg="#ff00ff" style="background:#ff00ff" title="洋紅"></button>
+        <button data-bg="#000000" style="background:#000" title="黑色"></button>
+        <input type="color" id="s_bg">
+      </div>
+
+      <label class="f">價格顏色</label>
+      <div class="swatches"><input type="color" id="s_pc"></div>
+
+      <label class="f">字體大小 <span id="fsv"></span></label>
+      <input type="range" id="s_fs" min="3" max="9" step="0.1">
+
+      <label class="f">看板上方留白（畫面高度 %）</label>
+      <input type="range" id="s_padTop" min="0" max="30" step="0.5">
+      <label class="f">字幕位置</label>
+      <select id="s_subPos"><option value="bottom">畫面最下方</option><option value="below">緊接在看板下方</option></select>
+
+      <label class="f">畫面內容</label>
+      <select id="s_layout">
+        <option value="both">價格看板 + 語音字幕</option>
+        <option value="board">只有價格看板</option>
+        <option value="sub">只有語音字幕</option>
+      </select>
+
+      <label class="f">看板最多顯示幾項</label>
+      <input type="number" id="s_max" min="1" max="15">
+      <label class="f">字幕停留秒數（0 = 一直顯示）</label>
+      <input type="number" id="s_subSecs" min="0" max="60">
+
+      <label class="c"><input type="checkbox" id="s_newestTop"> 最新報價排在最上面</label>
+      <label class="c"><input type="checkbox" id="s_commands"> 啟用語音指令（賣完／補貨／刪除／清空）</label>
+
+      <label class="f">常用品項（幫助判斷品名，用逗號或空白分隔）</label>
+      <textarea id="s_known"></textarea>
+      <label class="f">錯字自動修正（每行一個：錯字=>正確）</label>
+      <textarea id="s_corr"></textarea>
+      <div class="hint">例如辨識常把「蝦子」聽成「瞎子」，就加一行 <kbd>瞎子=>蝦子</kbd>。</div>
+      <div style="margin-top:12px"><button id="btnReset" class="sm">恢復預設設定</button></div>
+    </section>
+  </div>
+</main>
+
+<script src="core.js"></script>
+<script>
+(() => {
+'use strict';
+const C = window.FishCore, S = C.S, store = C.store;
+const $ = id => document.getElementById(id);
+function showWarn(msg){ $('warn').textContent = msg || ''; }
+
+/* ---------------- 直播畫面（預覽 iframe + 彈出視窗） ---------------- */
+const OVERLAY_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>直播畫面（給 LIVE Studio 擷取）</title><style>' +
+  C.OVERLAY_CSS + '</style></head><body>' + C.OVERLAY_BODY + '</body></html>';
+const preview = $('preview');
+let popup = null;
+function overlayDocs(){
+  const list = [];
+  for(const w of [preview.contentWindow, popup]){
+    if(!w || w.closed) continue;
+    try{
+      const d = w.document;
+      if(!d.getElementById('board')){ d.open(); d.write(OVERLAY_HTML); d.close(); C.applyOverlaySettings(d); paintBoard(d); C.paintSub(d); }
+      list.push(d);
+    }catch(e){ /* 視窗無法存取 */ }
+  }
+  return list;
+}
+function paintBoard(d){ d.getElementById('board').innerHTML = C.boardHTML(); }
+function renderBoard(){ for(const d of overlayDocs()) paintBoard(d); }
+function renderOverlaySettings(){ for(const d of overlayDocs()) C.applyOverlaySettings(d); }
+function renderSub(){ for(const d of overlayDocs()) C.paintSub(d); }
+C.onSubChange = renderSub;
+
+function openPopup(){
+  if(popup && !popup.closed){ popup.focus(); return; }
+  popup = window.open('', 'fishLiveOverlay', 'popup=yes,width=450,height=800');
+  if(!popup){ showWarn('瀏覽器擋住了彈出視窗。請在網址列右邊允許此網站的彈出式視窗，再按一次。'); return; }
+  try{ const old = popup.document.getElementById('board'); if(old) old.id = 'old-board'; }   // 讓它重畫
+  catch(e){ popup.close(); popup = window.open('', 'fishLiveOverlay2', 'popup=yes,width=450,height=800'); }
+  overlayDocs();
+}
+
+/* ---------------- 看板表格 ---------------- */
+function renderTable(){
+  const tb = document.querySelector('#items tbody');
+  if(!store.items.length){
+    tb.innerHTML = '<tr><td colspan="4" class="empty">還沒有報價。開始收音後說「蝦子一斤580」，或在上面直接打字。</td></tr>';
+    return;
+  }
+  tb.innerHTML = store.items.map((it, i) => `<tr data-id="${it.id}">
+    <td><input data-f="name" value="${C.esc(it.name)}"></td>
+    <td><input data-f="unit" value="${C.esc(it.unit)}"></td>
+    <td><input data-f="price" value="${C.esc(it.price)}"></td>
+    <td class="acts">${i >= (+S.max || 6) ? '<span class="hint" title="超過顯示數量，不會出現在畫面上">未顯示</span>' : ''}
+      <button class="sm${it.sold ? ' on' : ''}" data-a="sold">${it.sold ? '已售完' : '售完'}</button>
+      <button class="sm" data-a="up" title="移到最上面">↑</button>
+      <button class="sm" data-a="del" title="刪除">✕</button></td></tr>`).join('');
+}
+const tbody = document.querySelector('#items tbody');
+tbody.addEventListener('change', e => {
+  const tr = e.target.closest('tr'), f = e.target.dataset.f; if(!tr || !f) return;
+  C.editItem(tr.dataset.id, f, e.target.value); renderBoard();
+});
+tbody.addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  C.itemAction(b.closest('tr').dataset.id, b.dataset.a); renderBoard(); renderTable();
+});
+$('btnClear').onclick = () => { if(!store.items.length || !confirm('確定清空整個價格看板？（可以按「復原」救回來）')) return; C.clearItems(); renderBoard(); renderTable(); };
+$('btnUndo').onclick = () => { if(C.undo()){ renderBoard(); renderTable(); } };
+
+/* ---------------- 語音／文字輸入 ---------------- */
+function handle(raw){
+  const r = C.processText(raw);
+  if(!r.text) return '';
+  if(r.changed){ renderBoard(); renderTable(); }
+  addLog(r);
+  return r.text;
+}
+function addLog(r){
+  const div = document.createElement('div');
+  const tm = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  div.innerHTML = `<time>${tm}</time>${C.esc(r.text)}` +
+    r.quotes.map(q => `<span class="chip">✓ ${C.esc(q.name)} ${C.esc(q.unit)} $${C.esc(C.fmtPrice(q.price))}</span>`).join('') +
+    r.cmds.map(c => `<span class="chip cmd">⚑ ${C.esc(c)}</span>`).join('');
+  const log = $('log'); log.prepend(div);
+  while(log.children.length > 80) log.lastChild.remove();
+}
+let lastFinal = '';
+function setLive(finalText, interim){
+  $('live').innerHTML = (finalText ? C.esc(finalText) + ' ' : '') + (interim ? `<span class="interim">${C.esc(interim)}</span>` : '');
+}
+$('manual').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); $('btnManual').click(); } });
+$('btnManual').onclick = () => { const v = $('manual').value; if(!v.trim()) return; handle(v); $('manual').value = ''; };
+$('btnSay').onclick = () => { const v = C.normalize($('manual').value); if(!v) return; C.setSub(v, false, Math.max(10, +S.subSecs)); $('manual').value = ''; };
+
+/* ---------------- 語音辨識 ---------------- */
+function updateMicBtn(){ const b = $('btnMic'); b.classList.toggle('on', rec.on); b.textContent = rec.on ? '⏹ 停止收音' : '🎤 開始收音'; }
+const rec = C.createRecognizer({
+  onFinal: t => { const clean = handle(t); if(clean){ lastFinal = clean; C.setSub(clean, false); setLive(lastFinal, ''); } },
+  onInterim: t => { setLive(lastFinal, t); if(t) C.setSub(C.normalize(t), true); },
+  onState: st => {
+    if(st === 'listening'){ $('status').textContent = '收音中…請開始說話'; $('dot').classList.add('on'); showWarn(''); }
+    else if(st === 'restarting'){ $('dot').classList.add('on'); }
+    else if(st === 'stopped'){ $('status').textContent = '已停止'; $('dot').classList.remove('on'); }
+    else showWarn(C.STATE_TEXT[st]);
+    updateMicBtn();
+  }
+});
+$('btnMic').onclick = () => rec.on ? rec.stop() : rec.start();
+$('btnPopup').onclick = openPopup;
+
+/* ---------------- 設定表單 ---------------- */
+const fields = { lang:'s_lang', title:'s_title', notice:'s_notice', bg:'s_bg', pc:'s_pc', fs:'s_fs', padTop:'s_padTop', subPos:'s_subPos', layout:'s_layout', max:'s_max', subSecs:'s_subSecs', newestTop:'s_newestTop', commands:'s_commands', known:'s_known', corr:'s_corr' };
+function fillForm(){
+  for(const [k, id] of Object.entries(fields)){
+    const el = $(id);
+    if(el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+  }
+  $('fsv').textContent = S.fs;
+}
+for(const [k, id] of Object.entries(fields)){
+  const el = $(id);
+  el.addEventListener('input', () => {
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if(['fs', 'padTop', 'max', 'subSecs'].includes(k)) v = +v;
+    S[k] = v; C.save();
+    if(k === 'fs') $('fsv').textContent = v;
+    if(k === 'lang') rec.restart();
+    renderOverlaySettings();
+    if(k === 'max'){ renderBoard(); renderTable(); }
+    if(k === 'layout') renderSub();
+  });
+}
+document.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { S.bg = b.dataset.bg; $('s_bg').value = S.bg; C.save(); renderOverlaySettings(); });
+$('btnReset').onclick = () => { if(!confirm('恢復預設設定？（價格看板不會被清除）')) return; C.resetSettings(); fillForm(); renderOverlaySettings(); renderBoard(); renderTable(); };
+window.addEventListener('beforeunload', () => { if(popup && !popup.closed) popup.close(); });
+
+/* ---------------- 啟動 ---------------- */
+fillForm();
+renderTable();
+overlayDocs();
+if(!C.SR_SUPPORTED) showWarn(C.STATE_TEXT.unsupported);
+else if(location.protocol === 'file:') showWarn('提示：直接開檔案時 Chrome 可能會一直重複詢問麥克風權限。建議用資料夾裡的「啟動直播字幕.bat」開啟。');
+window.__fish = C;   // 測試用
+})();
+</script>
+</body>
+</html>
